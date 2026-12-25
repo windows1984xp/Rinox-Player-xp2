@@ -87,6 +87,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private var isInPipModeState by mutableStateOf(false)
+    private var externalUriState by mutableStateOf<Uri?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -103,7 +104,7 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {}
         }
 
-        val externalUri: Uri? = intent?.data
+        externalUriState = intent?.data
 
         setContent {
             val context = LocalContext.current
@@ -137,11 +138,18 @@ class MainActivity : ComponentActivity() {
                         isDark = isDark,
                         accentColor = accentColor,
                         isInPipMode = isInPipModeState,
-                        initialExternalUri = externalUri
+                        initialExternalUri = externalUriState
                     )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // A video opened from a file manager while the app is already running.
+        externalUriState = intent.data
     }
 
     override fun onPictureInPictureModeChanged(
