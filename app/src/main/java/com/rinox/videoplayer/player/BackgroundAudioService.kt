@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.rinox.videoplayer.MainActivity
 import com.rinox.videoplayer.R
@@ -58,7 +59,13 @@ class BackgroundAudioService : Service() {
         when (intent?.action) {
             ACTION_TOGGLE_PLAY -> {
                 val player = activeEngineRef?.exoPlayer
-                if (player != null) {
+                if (player == null) {
+                    // Process was recreated and the player is gone: stop
+                    // cleanly instead of crashing or showing dead controls.
+                    Log.w("BackgroundAudioService", "Toggle with no player; stopping")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                } else {
                     if (player.isPlaying) player.pause() else player.play()
                     updateNotification(player.isPlaying)
                 }
@@ -74,7 +81,26 @@ class BackgroundAudioService : Service() {
                 if (!incomingTitle.isNullOrBlank()) {
                     currentTitle = incomingTitle
                 }
-                val isPlaying = activeEngineRef?.exoPlayer?.isPlaying ?: true
+                val player = activeEngineRef?.exoPlayer
+                if (player == null) {
+                    Log.w("BackgroundAudioService", "Start with no player; stopping")
+                    // Must still enter foreground briefly because the caller
+                    // used startForegroundService, then stop cleanly.
+                    val notification = buildNotification(false)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                val isPlaying = player.isPlaying
                 val notification = buildNotification(isPlaying)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(

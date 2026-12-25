@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.session.MediaSession
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import java.io.File
 import java.util.Locale
@@ -40,6 +41,7 @@ class RinoxPlayerEngine(private val context: Context) {
 
     var exoPlayer: ExoPlayer? = null
         private set
+    private var mediaSession: MediaSession? = null
     private var trackSelector: DefaultTrackSelector? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var loudnessSessionId: Int = C.AUDIO_SESSION_ID_UNSET
@@ -290,6 +292,9 @@ class RinoxPlayerEngine(private val context: Context) {
             }
         })
 
+        // Standard Media3 session: headset/Bluetooth buttons and system
+        // media controls talk to the player through this.
+        mediaSession = MediaSession.Builder(context, player).build()
         exoPlayer = player
         return player
         }
@@ -516,6 +521,12 @@ class RinoxPlayerEngine(private val context: Context) {
     fun release() {
         cancelIoResetTimer()
         releaseAudioEffects()
+        try {
+            mediaSession?.release()
+            mediaSession = null
+        } catch (error: Exception) {
+            Log.w("RinoxPlayerEngine", "MediaSession release failed", error)
+        }
         try {
             exoPlayer?.stop()
             exoPlayer?.release()

@@ -638,46 +638,6 @@ fun VideoPlayerScreen(
         }
     }
 
-    DisposableEffect(Unit) {
-        val mediaSession = MediaSession(context, "RinoxPlayerMediaGuard").apply {
-            setCallback(object : MediaSession.Callback() {
-                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
-                    val keyEvent: KeyEvent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT)
-                    }
-                    if (keyEvent != null && (
-                                keyEvent.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
-                                keyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-                                keyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
-                                keyEvent.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
-                            )
-                    ) {
-                        return true
-                    }
-                    return super.onMediaButtonEvent(mediaButtonIntent)
-                }
-            })
-            val state = PlaybackState.Builder()
-                .setActions(
-                    PlaybackState.ACTION_PLAY or
-                        PlaybackState.ACTION_PAUSE or
-                        PlaybackState.ACTION_PLAY_PAUSE
-                )
-                .setState(PlaybackState.STATE_PLAYING, 0L, 1.0f)
-                .build()
-            setPlaybackState(state)
-            isActive = true
-        }
-        onDispose {
-            try {
-                mediaSession.isActive = false
-                mediaSession.release()
-            } catch (_: Exception) {}
-        }
-    }
         LaunchedEffect(currentVideo.path) {
         OnlineSubtitleEngine.cleanupOrphanedSubtitles(context)
         zoomScaleState.floatValue = playerStatePrefs.getFloat("zoom_$videoKey", 1f).coerceIn(0.5f, 4.0f)
