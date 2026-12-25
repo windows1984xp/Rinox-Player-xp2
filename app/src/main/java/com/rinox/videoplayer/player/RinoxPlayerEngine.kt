@@ -5,6 +5,9 @@ import android.content.Context
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -39,13 +42,56 @@ class RinoxPlayerEngine(private val context: Context) {
         private set
     private var trackSelector: DefaultTrackSelector? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var nativeEqualizer: Equalizer? = null
+    private var equalizerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+    private var currentMediaKey: String? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var ioResetRunnable: Runnable? = null
     var activeDecoderMode: String = "HW"
         private set
     private var ioRecoveryAttempts: Int = 0
 
     fun resetIoRecoveryCount() {
         ioRecoveryAttempts = 0
+    }
+
+    private fun scheduleIoResetTimer() {
+        cancelIoResetTimer()
+        val keyAtSchedule = currentMediaKey
+        val runnable = Runnable {
+            if (currentMediaKey == keyAtSchedule &&
+                exoPlayer?.playbackState == Player.STATE_READY
+            ) {
+                ioRecoveryAttempts = 0
+            }
+        }
+        ioResetRunnable = runnable
+        mainHandler.postDelayed(runnable, 30_000L)
+    }
+
+    private fun cancelIoResetTimer() {
+        ioResetRunnable?.let { mainHandler.removeCallbacks(it) }
+        ioResetRunnable = null
+    }
+
+    private fun releaseAudioEffects() {
+        try {
+            nativeEqualizer?.enabled = false
+            nativeEqualizer?.release()
+        } catch (error: Exception) {
+            Log.w("RinoxPlayerEngine", "Equalizer release failed", error)
+        }
+        nativeEqualizer = null
+        equalizerSessionId = C.AUDIO_SESSION_ID_UNSET
+        try {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        } catch (error: Exception) {
+            Log.w("RinoxPlayerEngine", "Loudness release failed", error)
+        }
+        loudnessEnhancer = null
+        loudnessSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     fun detectSubtitleMimeType(fileNameOrUri: String): String {
@@ -203,6 +249,23 @@ class RinoxPlayerEngine(private val context: Context) {
                     return
                 }
 
+                // Decoder fallback only helps real decoder problems. I/O,
+                // file-not-found, permission and parsing errors are shown.
+                val isDecoderError = error.errorCode in setOf(
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED
+                )
+                cancelIoResetTimer()
+                if (!isDecoderError) {
+                    onFatalError(
+                        buildFriendlyCodecError(error, player.videoFormat, player.audioFormat)
+                    )
+                    return
+                }
                 when (activeDecoderMode) {
                     "HW" -> onErrorFallback("HW+")
                     "HW+" -> onErrorFallback("SW")
@@ -214,7 +277,9 @@ class RinoxPlayerEngine(private val context: Context) {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
-                    ioRecoveryAttempts = 0
+                    // Reset the I/O counter only after playback runs well
+                    // for a while, not on every restart of the same file.
+                    scheduleIoResetTimer()
                 } else if (playbackState == Player.STATE_ENDED) {
                     onVideoEnded()
                 }
@@ -238,6 +303,12 @@ class RinoxPlayerEngine(private val context: Context) {
         preferDirectFileUri: Boolean = true
     ) {
         val player = exoPlayer ?: return
+        val mediaKey = "$uri|$videoPath"
+        if (mediaKey != currentMediaKey) {
+            currentMediaKey = mediaKey
+            ioRecoveryAttempts = 0
+            cancelIoResetTimer()
+        }
         val subConfigs = mutableListOf<MediaItem.SubtitleConfiguration>()
 
         if (customSubUri != null) {
@@ -328,8 +399,15 @@ class RinoxPlayerEngine(private val context: Context) {
                 player.volume = 1.0f
                 val sessionId = player.audioSessionId
                 if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
-                    if (loudnessEnhancer == null) {
+                    if (loudnessEnhancer == null || loudnessSessionId != sessionId) {
+                        try {
+                            loudnessEnhancer?.enabled = false
+                            loudnessEnhancer?.release()
+                        } catch (error: Exception) {
+                            Log.w("RinoxPlayerEngine", "Loudness re-attach failed", error)
+                        }
                         loudnessEnhancer = LoudnessEnhancer(sessionId)
+                        loudnessSessionId = sessionId
                     }
                     val gainMb = ((volumePercent - 100) * 12).coerceIn(0, 1200)
                     loudnessEnhancer?.setTargetGain(gainMb)
@@ -344,7 +422,16 @@ class RinoxPlayerEngine(private val context: Context) {
         return try {
             val sessionId = player.audioSessionId
             if (sessionId != C.AUDIO_SESSION_ID_UNSET && sessionId != 0) {
-                if (nativeEqualizer == null) nativeEqualizer = Equalizer(0, sessionId)
+                if (nativeEqualizer == null || equalizerSessionId != sessionId) {
+                    try {
+                        nativeEqualizer?.enabled = false
+                        nativeEqualizer?.release()
+                    } catch (error: Exception) {
+                        Log.w("RinoxPlayerEngine", "Equalizer re-attach failed", error)
+                    }
+                    nativeEqualizer = Equalizer(0, sessionId)
+                    equalizerSessionId = sessionId
+                }
                 val count = nativeEqualizer!!.numberOfPresets.toInt()
                 (0 until count).map { nativeEqualizer!!.getPresetName(it.toShort()) }
             } else {
@@ -360,8 +447,15 @@ class RinoxPlayerEngine(private val context: Context) {
         try {
             val sessionId = player.audioSessionId
             if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0) return
-            if (nativeEqualizer == null) {
+            if (nativeEqualizer == null || equalizerSessionId != sessionId) {
+                try {
+                    nativeEqualizer?.enabled = false
+                    nativeEqualizer?.release()
+                } catch (error: Exception) {
+                    Log.w("RinoxPlayerEngine", "Equalizer re-attach failed", error)
+                }
                 nativeEqualizer = Equalizer(0, sessionId)
+                equalizerSessionId = sessionId
             }
             if (presetIndex < 0) {
                 nativeEqualizer?.enabled = false
@@ -420,20 +514,14 @@ class RinoxPlayerEngine(private val context: Context) {
     }
 
     fun release() {
-        try {
-            nativeEqualizer?.enabled = false
-            nativeEqualizer?.release()
-            nativeEqualizer = null
-        } catch (_: Exception) {}
-        try {
-            loudnessEnhancer?.enabled = false
-            loudnessEnhancer?.release()
-            loudnessEnhancer = null
-        } catch (_: Exception) {}
+        cancelIoResetTimer()
+        releaseAudioEffects()
         try {
             exoPlayer?.stop()
             exoPlayer?.release()
             exoPlayer = null
-        } catch (_: Exception) {}
+        } catch (error: Exception) {
+            Log.w("RinoxPlayerEngine", "Player release failed", error)
+        }
     }
 }

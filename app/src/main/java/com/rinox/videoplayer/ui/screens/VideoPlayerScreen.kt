@@ -705,7 +705,6 @@ fun VideoPlayerScreen(
 
         playbackErrorMessage = null
         abPointAMs = -1L; abPointBMs = -1L
-        engine.resetIoRecoveryCount()
         liveFps = (currentVideo.fps?.roundToInt() ?: 30).coerceAtLeast(24)
         durationState.longValue = currentVideo.durationMs.coerceAtLeast(1L)
         if (currentVideo.width > 0 && currentVideo.height > 0) {
