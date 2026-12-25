@@ -43,7 +43,7 @@ class BackgroundAudioService : Service() {
         fun stop(context: Context) {
             try {
                 context.stopService(Intent(context, BackgroundAudioService::class.java))
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         }
     }
 

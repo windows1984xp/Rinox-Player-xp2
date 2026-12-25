@@ -365,7 +365,7 @@ class RinoxPlayerEngine(private val context: Context) {
                         }
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         }
 
         trackSelector?.let { sel ->
@@ -419,7 +419,7 @@ class RinoxPlayerEngine(private val context: Context) {
                     loudnessEnhancer?.enabled = true
                 }
             }
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
     }
 
     fun getEqualizerPresets(): List<String> {
@@ -468,7 +468,7 @@ class RinoxPlayerEngine(private val context: Context) {
                 nativeEqualizer?.usePreset(presetIndex.toShort())
                 nativeEqualizer?.enabled = true
             }
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
     }
 
     fun getAudioTracks(): List<TrackInfoItem> = getTracks(C.TRACK_TYPE_AUDIO)

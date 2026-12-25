@@ -500,7 +500,7 @@ object OnlineSubtitleEngine {
                 }
             }
             if (changed) editor.apply()
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
     }
 
     private fun normalizeSubtitleText(raw: String): String {

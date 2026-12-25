@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
                         preferredDisplayModeId = maxMode.modeId
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         }
 
         externalUriState = intent?.data
@@ -435,7 +435,7 @@ fun RinoxAppContent(
                     true,
                     observer
                 )
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         }
 
         val lifeObserver = LifecycleEventObserver { _, event ->
@@ -469,7 +469,7 @@ fun RinoxAppContent(
             debounceJob?.cancel()
             try {
                 context.contentResolver.unregisterContentObserver(observer)
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
             lifecycleOwner.lifecycle.removeObserver(lifeObserver)
         }
         }
@@ -571,7 +571,7 @@ fun RinoxAppContent(
                                 data = Uri.parse("package:${context.packageName}")
                             }
                             context.startActivity(intent)
-                        } catch (_: Exception) {}
+                        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = RinoxBlue)
@@ -939,6 +939,8 @@ fun RinoxAppContent(
                                             if (repository.unhideFromPrivateVault(pVid)) {
                                                 Toast.makeText(context, "Unhidden to Gallery", Toast.LENGTH_SHORT).show()
                                                 refreshMedia(silent = true)
+                                            } else {
+                                                Toast.makeText(context, "Could not unhide this video", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     },
@@ -1003,6 +1005,8 @@ fun RinoxAppContent(
                                             if (repository.moveToPrivateVault(video)) {
                                                 Toast.makeText(context, "Moved to Privacy Vault", Toast.LENGTH_SHORT).show()
                                                 refreshMedia(silent = true)
+                                            } else {
+                                                Toast.makeText(context, "Could not move to Privacy Vault", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     },
@@ -1057,6 +1061,8 @@ fun RinoxAppContent(
                                             if (repository.moveToPrivateVault(video)) {
                                                 Toast.makeText(context, "Moved to Privacy Vault", Toast.LENGTH_SHORT).show()
                                                 refreshMedia(silent = true)
+                                            } else {
+                                                Toast.makeText(context, "Could not move to Privacy Vault", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     },

@@ -9,8 +9,6 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.media.AudioManager
 import android.media.MediaScannerConnection
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -402,7 +400,7 @@ fun VideoPlayerScreen(
         if (uri != null) {
             try {
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
             try {
                 val cachedCopy = File(context.cacheDir, "picked_sub_${System.currentTimeMillis()}.srt")
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -411,7 +409,7 @@ fun VideoPlayerScreen(
                 if (cachedCopy.exists() && cachedCopy.length() > 10L) {
                     activeLocalSubFile = cachedCopy
                 }
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
             customSubUri = uri
             customSubName = uri.lastPathSegment ?: "External Subtitle"
             subtitlesDisabled = false
@@ -535,7 +533,7 @@ fun VideoPlayerScreen(
             controller.show(WindowInsetsCompat.Type.systemBars())
             controller.isAppearanceLightStatusBars = !settings.isDarkTheme
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
     }
 
     fun exitPlayerCleanly() {
@@ -1627,7 +1625,7 @@ fun VideoPlayerScreen(
                                             try {
                                                 val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
                                                 activity?.enterPictureInPictureMode(params)
-                                            } catch (_: Exception) {}
+                                            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -1716,7 +1714,7 @@ fun VideoPlayerScreen(
                                 try {
                                     val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
                                     activity?.enterPictureInPictureMode(params)
-                                } catch (_: Exception) {}
+                                } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
                             }
                         }
 

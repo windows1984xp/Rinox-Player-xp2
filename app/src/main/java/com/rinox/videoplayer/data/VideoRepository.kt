@@ -141,7 +141,7 @@ class VideoRepository(private val context: Context) {
                 arr.put(obj)
             }
             cacheFile.writeText(arr.toString())
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
     }
         private fun extractAccurateFps(path: String, sizeBytes: Long, dateAddedSec: Long, mediaStoreFps: Float, skipHeavyRetriever: Boolean): Double? {
         if (mediaStoreFps > 0f && mediaStoreFps <= 240f) {
@@ -174,7 +174,7 @@ class VideoRepository(private val context: Context) {
             }
         } catch (_: Exception) {
         } finally {
-            try { extractor.release() } catch (_: Exception) {}
+            try { extractor.release() } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         }
 
         if (detected == null && !skipHeavyRetriever) {
@@ -194,7 +194,7 @@ class VideoRepository(private val context: Context) {
                 }
             } catch (_: Exception) {
             } finally {
-                try { retriever.release() } catch (_: Exception) {}
+                try { retriever.release() } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
             }
         }
 
@@ -312,7 +312,7 @@ class VideoRepository(private val context: Context) {
                     )
                 }
             }
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
 
         saveMediaCache(allVideos)
 
@@ -453,7 +453,7 @@ class VideoRepository(private val context: Context) {
                 )
                 return@withContext true
             }
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         false
     }
 
@@ -515,7 +515,7 @@ class VideoRepository(private val context: Context) {
 
             try {
                 context.contentResolver.delete(video.uri, null, null)
-            } catch (_: Exception) {}
+            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
 
             MediaScannerConnection.scanFile(
                 context,
@@ -573,12 +573,12 @@ class VideoRepository(private val context: Context) {
                             put(MediaStore.Video.Media.DATA, newVidFile.absolutePath)
                         }
                         context.contentResolver.update(vid.uri, values, null, null)
-                    } catch (_: Exception) {}
+                    } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
                 }
                 MediaScannerConnection.scanFile(context, pathsToScan.toTypedArray(), null, null)
                 return@withContext true
             }
-        } catch (_: Exception) {}
+        } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
         false
     }
 
@@ -649,14 +649,21 @@ class VideoRepository(private val context: Context) {
                 val metaFile = File(privateDir, "$safeName.meta")
                 metaFile.writeText("${video.path}\n${video.displayName}\n${video.durationMs}\n${video.width}\n${video.height}")
 
-                srcFile.delete()
+                if (!srcFile.delete()) {
+                    android.util.Log.w("RinoxVault", "Original not deleted after vault copy")
+                }
                 try {
                     context.contentResolver.delete(video.uri, null, null)
-                } catch (_: Exception) {}
+                } catch (error: Exception) {
+                    android.util.Log.w("RinoxVault", "MediaStore delete failed", error)
+                }
                 MediaScannerConnection.scanFile(context, arrayOf(video.path), null, null)
                 return@withContext true
             }
-        } catch (_: Exception) {}
+            android.util.Log.w("RinoxVault", "Vault copy size mismatch; original kept")
+        } catch (error: Exception) {
+            android.util.Log.w("RinoxVault", "Move to vault failed", error)
+        }
         false
     }
 
@@ -719,13 +726,18 @@ class VideoRepository(private val context: Context) {
                 }
             }
 
-            if (destFile.exists()) {
-                vaultFile.delete()
+            if (destFile.exists() && destFile.length() == vaultFile.length()) {
+                if (!vaultFile.delete()) {
+                    android.util.Log.w("RinoxVault", "Vault copy not deleted after restore")
+                }
                 if (metaFile.exists()) metaFile.delete()
                 MediaScannerConnection.scanFile(context, arrayOf(destFile.absolutePath), null, null)
                 return@withContext true
             }
-        } catch (_: Exception) {}
+            android.util.Log.w("RinoxVault", "Restore size mismatch; vault file kept")
+        } catch (error: Exception) {
+            android.util.Log.w("RinoxVault", "Unhide from vault failed", error)
+        }
         false
     }
 }
