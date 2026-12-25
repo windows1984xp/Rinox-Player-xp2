@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.content.pm.PackageManager
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
@@ -29,8 +30,10 @@ data class GitHubReleaseInfo(
 
 object GitHubUpdateChecker {
 
-    private const val GITHUB_USER = "rifadhasan3429"
-    private const val REPO_NAME = "Rinox-Player"
+    // Update source: this fork's own repository. Change these two constants
+    // if the project ever moves; do not point them at the original author.
+    private const val GITHUB_USER = "windows1984xp"
+    private const val REPO_NAME = "Rinox-Player-xp2"
     private const val DOWNLOAD_TIMEOUT_MS = 30L * 60L * 1000L
     private const val POLL_INTERVAL_MS = 500L
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
@@ -270,9 +273,17 @@ object GitHubUpdateChecker {
 
             val downloadSucceeded = completed && destinationFile.exists() &&
                 destinationFile.length() > 100_000L
+            val verifyError = if (downloadSucceeded) {
+                verifyDownloadedApk(context, destinationFile)
+            } else {
+                null
+            }
 
             withContext(Dispatchers.Main) {
-                if (downloadSucceeded) {
+                if (downloadSucceeded && verifyError != null) {
+                    destinationFile.delete()
+                    onFinished(false, verifyError)
+                } else if (downloadSucceeded) {
                     onProgress(100)
                     onFinished(true, "Download complete. Opening installer...")
                     launchApkInstaller(context, destinationFile)
@@ -290,9 +301,58 @@ object GitHubUpdateChecker {
         }
     }
 
+    /**
+     * Returns an error message when the downloaded file is not a usable update
+     * for this app, or null when it is safe to hand to the installer.
+     */
+    private fun verifyDownloadedApk(context: Context, apkFile: File): String? {
+        if (!apkFile.exists() || apkFile.length() <= 1_000_000L) {
+            return "Downloaded update is not a valid APK."
+        }
+        val flags = PackageManager.GET_SIGNING_CERTIFICATES
+        val archiveInfo = try {
+            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+        } catch (error: Exception) {
+            android.util.Log.w("GitHubUpdateChecker", "APK archive check failed", error)
+            null
+        } ?: return "Downloaded update is not a valid APK."
+        if (archiveInfo.packageName != context.packageName) {
+            return "Downloaded update is not a valid APK."
+        }
+        val archiveCerts = archiveInfo.signingInfo?.apkContentsSigners
+            ?.map { cert ->
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
+            }?.toSet().orEmpty()
+        val installedInfo = try {
+            context.packageManager.getPackageInfo(context.packageName, flags)
+        } catch (error: Exception) {
+            android.util.Log.w("GitHubUpdateChecker", "Installed package check failed", error)
+            null
+        }
+        val installedCerts = installedInfo?.signingInfo?.apkContentsSigners
+            ?.map { cert ->
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(cert.toByteArray()).joinToString("") { "%02x".format(it) }
+            }?.toSet().orEmpty()
+        if (archiveCerts.isEmpty() || installedCerts.isEmpty() ||
+            archiveCerts.intersect(installedCerts).isEmpty()
+        ) {
+            return "This update is not signed with the same key"
+        }
+        return null
+    }
+
     fun launchApkInstaller(context: Context, apkFile: File) {
         if (!apkFile.exists() || apkFile.length() <= 0L) {
             Toast.makeText(context, "Update APK file is missing.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val verifyError = verifyDownloadedApk(context, apkFile)
+        if (verifyError != null) {
+            apkFile.delete()
+            Toast.makeText(context, verifyError, Toast.LENGTH_LONG).show()
             return
         }
 

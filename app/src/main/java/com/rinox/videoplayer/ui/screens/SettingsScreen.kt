@@ -287,7 +287,7 @@ fun SettingsScreen(
                                     if (rel != null) {
                                         availableRelease = rel
                                     } else {
-                                        Toast.makeText(context, "You are using the latest version!", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "No update found", Toast.LENGTH_SHORT).show()
                                     }
                                 }
                             }
