@@ -1,6 +1,7 @@
 package com.rinox.videoplayer.player
 
 import android.content.Context
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -13,6 +14,11 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.nio.charset.StandardCharsets
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -31,6 +37,20 @@ data class OnlineSubtitleItem(
 )
 
 object OnlineSubtitleEngine {
+
+    private const val TAG = "OnlineSubtitleEngine"
+    private const val MAX_SUBTITLE_BYTES = 5 * 1024 * 1024
+    private const val TRANSLATE_HOST = "translate.googleapis.com"
+
+    /** Last user-facing failure from search/download/translate, if any. */
+    @Volatile var lastSearchError: String? = null
+        private set
+    @Volatile var lastDownloadError: String? = null
+        private set
+    @Volatile var lastTranslateError: String? = null
+        private set
+
+    private class ProviderNetworkException(message: String) : IOException(message)
 
     val SEARCH_LANGUAGES = listOf(
         "all" to "All Languages",
@@ -109,22 +129,69 @@ object OnlineSubtitleEngine {
         return name.replace(Regex("\\s+"), " ").trim().ifEmpty { rawFileName.substringBeforeLast(".") }
     }
         suspend fun searchAllSources(query: String, langCode: String): List<OnlineSubtitleItem> = withContext(Dispatchers.IO) {
+        lastSearchError = null
         val cleanQ = query.trim()
         if (cleanQ.isEmpty()) return@withContext emptyList()
 
         val encodedQ = URLEncoder.encode(cleanQ, "UTF-8")
         val lang3 = toIso6392(langCode)
 
-        val allItems = coroutineScope {
-            VERIFIED_SUBTITLE_SOURCES.map { provider ->
+        // Providers repeat the same host many times. Probe one entry per host
+        // first; if that host fails with a network error, skip its other
+        // entries in this search instead of failing ~20 times.
+        val byHost = VERIFIED_SUBTITLE_SOURCES.groupBy { provider ->
+            runCatching { URL(provider.endpointTemplate.replace("{q}", "x")).host }
+                .getOrDefault(provider.name)
+        }
+        val failuresByHost = mutableMapOf<String, MutableList<String>>()
+        var networkFailures = 0
+        var providersTried = 0
+
+        suspend fun runProviders(
+            providers: List<SubtitleProviderMirror>
+        ): List<OnlineSubtitleItem> = coroutineScope {
+            providers.map { provider ->
                 async {
-                    withTimeoutOrNull(4500L) {
-                        runCatching {
+                    val host = runCatching {
+                        URL(provider.endpointTemplate.replace("{q}", "x")).host
+                    }.getOrDefault(provider.name)
+                    try {
+                        val items = withTimeoutOrNull(4500L) {
                             queryProviderSafe(provider, encodedQ, langCode, lang3)
-                        }.getOrDefault(emptyList())
-                    } ?: emptyList()
+                        } ?: throw ProviderNetworkException("timeout")
+                        host to items
+                    } catch (error: ProviderNetworkException) {
+                        synchronized(failuresByHost) {
+                            failuresByHost.getOrPut(host) { mutableListOf() }
+                                .add(provider.name)
+                            networkFailures += 1
+                        }
+                        Log.w(TAG, "Subtitle provider failed: ${provider.name} ($host)", error)
+                        host to emptyList()
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Subtitle provider error: ${provider.name} ($host)", error)
+                        host to emptyList()
+                    }
                 }
-            }.awaitAll().flatten()
+            }.awaitAll().flatMap { it.second }
+        }
+
+        val probes = byHost.values.map { it.first() }
+        providersTried += probes.size
+        val probeItems = runProviders(probes)
+        val deadHosts = failuresByHost.keys.toSet()
+        val rest = byHost.entries
+            .filter { it.key !in deadHosts }
+            .flatMap { it.value.drop(1) }
+        providersTried += rest.size
+        val restItems = if (rest.isEmpty()) emptyList() else runProviders(rest)
+        val allItems = probeItems + restItems
+
+        if (allItems.isEmpty() && networkFailures > 0 && networkFailures >= providersTried) {
+            lastSearchError = "Could not reach the subtitle sites. Check your internet."
+        }
+        failuresByHost.forEach { (host, names) ->
+            Log.w(TAG, "Subtitle host $host failed for ${names.size} provider(s): $names")
         }
 
         val filtered = if (langCode == "all") {
@@ -164,7 +231,7 @@ object OnlineSubtitleEngine {
         }
     }
 
-    private fun fetchJsonString(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): String? {
+    private fun fetchJsonString(urlStr: String, extraHeaders: Map<String, String> = emptyMap()): String {
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
             connectTimeout = 4000
             readTimeout = 4500
@@ -173,18 +240,22 @@ object OnlineSubtitleEngine {
             setRequestProperty("Accept", "application/json")
             extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
         }
-        return try {
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else null
-        } catch (_: Exception) {
-            null
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                throw ProviderNetworkException("HTTP $code from ${URL(urlStr).host}")
+            }
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } catch (error: ProviderNetworkException) {
+            throw error
+        } catch (error: IOException) {
+            throw ProviderNetworkException(error.message ?: "network error")
         } finally {
             conn.disconnect()
         }
     }
         private fun parseWyzieResponse(urlStr: String, siteName: String): List<OnlineSubtitleItem> {
-        val raw = fetchJsonString(urlStr) ?: return emptyList()
+        val raw = fetchJsonString(urlStr)
         val arr = JSONArray(raw)
         val out = ArrayList<OnlineSubtitleItem>(arr.length())
         for (i in 0 until arr.length()) {
@@ -213,7 +284,7 @@ object OnlineSubtitleEngine {
     }
 
     private fun parseOpenSubtitlesResponse(urlStr: String, siteName: String): List<OnlineSubtitleItem> {
-        val raw = fetchJsonString(urlStr, mapOf("X-User-Agent" to "TemporaryUserAgent")) ?: return emptyList()
+        val raw = fetchJsonString(urlStr, mapOf("X-User-Agent" to "TemporaryUserAgent"))
         val arr = JSONArray(raw)
         val out = ArrayList<OnlineSubtitleItem>(arr.length())
         for (i in 0 until arr.length()) {
@@ -240,7 +311,7 @@ object OnlineSubtitleEngine {
     }
 
     private fun parseStremioResponse(urlStr: String, siteName: String): List<OnlineSubtitleItem> {
-        val raw = fetchJsonString(urlStr) ?: return emptyList()
+        val raw = fetchJsonString(urlStr)
         val root = JSONObject(raw)
         val arr = root.optJSONArray("subtitles") ?: return emptyList()
         val out = ArrayList<OnlineSubtitleItem>(arr.length())
@@ -264,7 +335,7 @@ object OnlineSubtitleEngine {
         return out
     }
         private fun parseGenericJsonSubtitles(urlStr: String, siteName: String): List<OnlineSubtitleItem> {
-        val raw = fetchJsonString(urlStr) ?: return emptyList()
+        val raw = fetchJsonString(urlStr)
         val trimmed = raw.trim()
         val arr = when {
             trimmed.startsWith("[") -> JSONArray(trimmed)
@@ -299,6 +370,7 @@ object OnlineSubtitleEngine {
         item: OnlineSubtitleItem,
         linkedVideoPath: String = ""
     ): File? = withContext(Dispatchers.IO) {
+        lastDownloadError = null
         try {
             val conn = (URL(item.downloadUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
@@ -310,8 +382,12 @@ object OnlineSubtitleEngine {
                 conn.disconnect()
                 return@withContext null
             }
-            val rawBytes = BufferedInputStream(conn.inputStream).use { it.readBytes() }
+            val rawBytes = BufferedInputStream(conn.inputStream).use { readCapped(it) }
             conn.disconnect()
+            if (rawBytes == null) {
+                lastDownloadError = "Subtitle file is too large (over 5 MB)."
+                return@withContext null
+            }
             if (rawBytes.isEmpty()) return@withContext null
 
             val subDir = File(context.filesDir, "saved_subs").apply { if (!exists()) mkdirs() }
@@ -319,11 +395,26 @@ object OnlineSubtitleEngine {
             val finalBytes = extractSubtitleBytes(rawBytes, item.downloadUrl)
             if (finalBytes.isEmpty()) return@withContext null
 
-            val cleanSrtText = normalizeSubtitleText(String(finalBytes, Charsets.UTF_8))
-            if (cleanSrtText.length < 10) return@withContext null
+            if (finalBytes.size > MAX_SUBTITLE_BYTES) {
+                lastDownloadError = "Subtitle file is too large (over 5 MB)."
+                return@withContext null
+            }
+            val decodedText = decodeSubtitleBytes(finalBytes)
+            // Save with the real type so the player parser gets the right
+            // label (its MIME type is chosen from the file extension).
+            val extension = detectSubtitleExtension(decodedText)
+            val cleanText = if (extension == "srt") {
+                normalizeSubtitleText(decodedText)
+            } else {
+                decodedText.removePrefix("\uFEFF").trim()
+            }
+            if (cleanText.length < 10) return@withContext null
 
-            val outFile = File(subDir, "${System.currentTimeMillis()}_${safeName.substringBeforeLast(".")}.srt")
-            outFile.writeText(cleanSrtText, Charsets.UTF_8)
+            val outFile = File(
+                subDir,
+                "${System.currentTimeMillis()}_${safeName.substringBeforeLast(".")}.$extension"
+            )
+            outFile.writeText(cleanText, Charsets.UTF_8)
 
             if (linkedVideoPath.isNotEmpty() && outFile.exists()) {
                 val prefs = context.getSharedPreferences("rinox_saved_online_subs", Context.MODE_PRIVATE)
@@ -337,9 +428,59 @@ object OnlineSubtitleEngine {
                     .apply()
             }
             if (outFile.exists() && outFile.length() > 10L) outFile else null
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w(TAG, "Subtitle download failed", error)
             null
         }
+    }
+
+    /** Reads at most MAX_SUBTITLE_BYTES; returns null when the file is bigger. */
+    private fun readCapped(input: InputStream): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            if (out.size() + read > MAX_SUBTITLE_BYTES) return null
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    private fun detectSubtitleExtension(text: String): String {
+        val head = text.removePrefix("\uFEFF").trimStart()
+        return when {
+            head.startsWith("WEBVTT") -> "vtt"
+            head.contains("[Script Info]") || head.contains("[Events]") -> "ass"
+            else -> "srt"
+        }
+    }
+
+    private fun decodeSubtitleBytes(bytes: ByteArray): String {
+        val body = if (bytes.size >= 3 &&
+            bytes[0] == 0xEF.toByte() && bytes[1] == 0xBB.toByte() && bytes[2] == 0xBF.toByte()
+        ) {
+            bytes.copyOfRange(3, bytes.size)
+        } else {
+            bytes
+        }
+        val charsets = listOf(
+            StandardCharsets.UTF_8,
+            charset("windows-1256"),
+            charset("windows-1252"),
+            StandardCharsets.ISO_8859_1
+        )
+        for (charset in charsets) {
+            try {
+                val decoder = charset.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                return decoder.decode(ByteBuffer.wrap(body)).toString()
+            } catch (_: Exception) {
+                // Try the next encoding.
+            }
+        }
+        return String(body, Charsets.UTF_8)
     }
 
     fun cleanupOrphanedSubtitles(context: Context) {
@@ -373,7 +514,7 @@ object OnlineSubtitleEngine {
         private fun extractSubtitleBytes(bytes: ByteArray, url: String): ByteArray {
         if (bytes.size >= 2 && bytes[0] == 0x1F.toByte() && bytes[1] == 0x8B.toByte()) {
             return runCatching {
-                GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
+                GZIPInputStream(bytes.inputStream()).use { readCapped(it) ?: ByteArray(0) }
             }.getOrDefault(bytes)
         }
         if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
@@ -383,9 +524,7 @@ object OnlineSubtitleEngine {
                     while (entry != null) {
                         val n = entry.name.lowercase(Locale.US)
                         if (!entry.isDirectory && (n.endsWith(".srt") || n.endsWith(".vtt") || n.endsWith(".ass"))) {
-                            val bos = ByteArrayOutputStream()
-                            zis.copyTo(bos)
-                            return@use bos.toByteArray()
+                            return@use readCapped(zis) ?: ByteArray(0)
                         }
                         entry = zis.nextEntry
                     }
@@ -403,6 +542,7 @@ object OnlineSubtitleEngine {
         onProgress: (Int) -> Unit,
         onPartialReady: (File) -> Unit
     ): File? = withContext(Dispatchers.IO) {
+        lastTranslateError = null
         try {
             if (!sourceFile.exists()) return@withContext null
             val lines = sourceFile.readLines(Charsets.UTF_8)
@@ -423,48 +563,61 @@ object OnlineSubtitleEngine {
             val resultLines = lines.toMutableList()
             val batchSize = 20
             var processed = 0
-            var partialEmitted = false
 
             for (start in textLineIndices.indices step batchSize) {
                 val end = (start + batchSize).coerceAtMost(textLineIndices.size)
                 val slice = textLineIndices.subList(start, end)
                 val joined = slice.joinToString("\n|||RINOX|||\n") { resultLines[it] }
                 val translatedBlock = translateChunkOnline(joined, targetLangCode)
-                if (translatedBlock != null) {
-                    val parts = translatedBlock.split(Regex("\\s*\\|\\|\\|RINOX\\|\\|\\|\\s*"))
-                    if (parts.size == slice.size) {
-                        for (k in slice.indices) {
-                            resultLines[slice[k]] = parts[k].trim()
+                if (translatedBlock.isNullOrBlank()) {
+                    lastTranslateError = "Translation service not available right now"
+                    return@withContext null
+                }
+                val parts = translatedBlock.split(Regex("\\s*\\|\\|\\|RINOX\\|\\|\\|\\s*"))
+                if (parts.size == slice.size) {
+                    for (k in slice.indices) {
+                        resultLines[slice[k]] = parts[k].trim()
+                    }
+                } else {
+                    for (idx in slice) {
+                        val single = translateChunkOnline(resultLines[idx], targetLangCode)
+                        if (single.isNullOrBlank()) {
+                            lastTranslateError =
+                                "Translation service not available right now"
+                            return@withContext null
                         }
-                    } else {
-                        for (idx in slice) {
-                            val single = translateChunkOnline(resultLines[idx], targetLangCode)
-                            if (!single.isNullOrBlank()) resultLines[idx] = single.trim()
-                        }
+                        resultLines[idx] = single.trim()
                     }
                 }
                 processed = end
                 val pct = ((processed * 100f) / textLineIndices.size).roundToInt().coerceIn(1, 99)
                 withContext(Dispatchers.Main) { onProgress(pct) }
 
-                if (!partialEmitted && processed >= 40) {
-                    partialEmitted = true
-                    outFile.writeText(resultLines.joinToString("\n"), Charsets.UTF_8)
-                    withContext(Dispatchers.Main) { onPartialReady(outFile) }
-                }
+                // No partial file is written: a failed translation must not
+                // leave a half-translated subtitle behind.
             }
 
             outFile.writeText(resultLines.joinToString("\n"), Charsets.UTF_8)
             withContext(Dispatchers.Main) { onProgress(100) }
             outFile
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w(TAG, "Subtitle translation failed", error)
+            if (lastTranslateError == null) {
+                lastTranslateError = "Translation service not available right now"
+            }
             null
         }
     }
         private fun translateChunkOnline(text: String, targetLang: String): String? {
         val encoded = URLEncoder.encode(text, "UTF-8")
-        val urlStr = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=$encoded"
-        val raw = fetchJsonString(urlStr) ?: return null
+        val urlStr = "https://$TRANSLATE_HOST/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=$encoded"
+        val raw = try {
+            fetchJsonString(urlStr)
+        } catch (error: Exception) {
+            Log.w(TAG, "Translation request failed", error)
+            return null
+        }
+        if (raw.isBlank()) return null
         return runCatching {
             val root = JSONArray(raw)
             val sentences = root.getJSONArray(0)
@@ -473,7 +626,7 @@ object OnlineSubtitleEngine {
                 val seg = sentences.getJSONArray(i).optString(0)
                 sb.append(seg)
             }
-            sb.toString()
+            sb.toString().ifBlank { null }
         }.getOrNull()
     }
 

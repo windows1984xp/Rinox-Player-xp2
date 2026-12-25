@@ -2190,7 +2190,7 @@ fun VideoPlayerScreen(
                                     val found = OnlineSubtitleEngine.searchAllSources(searchText, selectedLangCode)
                                     isSearchingOnline = false
                                     if (found.isEmpty()) {
-                                        Toast.makeText(context, "No subtitles found. Try shorter title!", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, OnlineSubtitleEngine.lastSearchError ?: "No subtitles found. Try shorter title!", Toast.LENGTH_LONG).show()
                                     } else {
                                         onlineSubResults = found
                                         selectedOnlineItem = found.firstOrNull()
@@ -2280,7 +2280,7 @@ fun VideoPlayerScreen(
                                         activePlayer?.seekTo(resumeAt)
                                         Toast.makeText(context, "Loaded & Synced: ${savedFile.name}", Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "Download failed. Try another subtitle.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, OnlineSubtitleEngine.lastDownloadError ?: "Download failed. Try another subtitle.", Toast.LENGTH_LONG).show()
                                     }
                                }
                           },
@@ -2492,7 +2492,7 @@ fun VideoPlayerScreen(
                                                 engine.prepareMedia(currentVideo.uri, currentVideo.path, resumeAt, true, customSubUri, customSubName)
                                                 Toast.makeText(context, "AI Translation Complete!", Toast.LENGTH_SHORT).show()
                                             } else {
-                                                Toast.makeText(context, "Translation failed. Check internet or .srt format.", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, OnlineSubtitleEngine.lastTranslateError ?: "Translation failed. Check internet or .srt format.", Toast.LENGTH_LONG).show()
                                             }
                                         }
                                     },
