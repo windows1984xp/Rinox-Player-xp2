@@ -9,16 +9,16 @@
 ![Media3](https://img.shields.io/badge/PLAYBACK-MEDIA3-0B7285?style=for-the-badge)
 ![FFmpeg](https://img.shields.io/badge/EXTENSIONS-NEXTLIB_FFMPEG-334155?style=for-the-badge)
 
-[![Latest Release](https://img.shields.io/github/v/release/rifadhasan3429/Rinox-Player?logo=github&label=Latest%20Release)](https://github.com/rifadhasan3429/Rinox-Player/releases)
-[![Downloads](https://img.shields.io/github/downloads/rifadhasan3429/Rinox-Player/total?logo=github&label=GitHub%20downloads)](https://github.com/rifadhasan3429/Rinox-Player/releases)
-[![Stars](https://img.shields.io/github/stars/rifadhasan3429/Rinox-Player?style=social)](https://github.com/rifadhasan3429/Rinox-Player/stargazers)
+[![Latest Release](https://img.shields.io/github/v/release/windows1984xp/Rinox-Player-xp2?logo=github&label=Latest%20Release)](https://github.com/windows1984xp/Rinox-Player-xp2/releases)
+[![Downloads](https://img.shields.io/github/downloads/windows1984xp/Rinox-Player-xp2/total?logo=github&label=GitHub%20downloads)](https://github.com/windows1984xp/Rinox-Player-xp2/releases)
+[![Stars](https://img.shields.io/github/stars/windows1984xp/Rinox-Player-xp2?style=social)](https://github.com/windows1984xp/Rinox-Player-xp2/stargazers)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 
 <div align="center">
 
-[**⬇ DOWNLOAD LATEST RELEASE**](https://github.com/rifadhasan3429/Rinox-Player/releases)
+[**⬇ DOWNLOAD LATEST RELEASE**](https://github.com/windows1984xp/Rinox-Player-xp2/releases)
 &nbsp; · &nbsp;
-[**⌘ EXPLORE SOURCE CODE**](https://github.com/rifadhasan3429/Rinox-Player)
+[**⌘ EXPLORE SOURCE CODE**](https://github.com/windows1984xp/Rinox-Player-xp2)
 
 </div>
 
@@ -27,6 +27,8 @@
 Rinox Player is an Android media player focused on bringing playback controls, subtitle tools, audio customization, media-library management and privacy-oriented features into one cohesive experience.
 
 Built with Kotlin and Jetpack Compose, Rinox uses AndroidX Media3 / ExoPlayer with NextLib FFmpeg extensions as its playback foundation.
+
+This is a fork of Rinox Player by rifadhasan3429 (GPL-3).
 
 ---
 
@@ -775,14 +777,20 @@ Rinox includes local media workflows and features that require internet access.
 
 Local playback and media browsing use media available on the device, subject to Android permissions and the access granted by the user.
 
-## Network-dependent functionality
+## What uses the internet
 
-Internet connectivity may be used for supported online features, including:
+Rinox Player is not 100% offline. The app declares the INTERNET permission.
+These optional features use the internet:
 
-- Online subtitle search.
-- Subtitle downloads.
-- AI-assisted subtitle translation.
-- GitHub release and application update checks.
+- Online subtitle search: sends the movie name to the subtitle sites.
+  It only runs when you tap search.
+- Subtitle download: downloads the subtitle file you choose.
+- Subtitle translation: sends subtitle text to Google's translate service.
+  It only runs when you tap translate.
+- Update check: asks GitHub whether a newer release exists. It runs when
+  the app starts and when you tap "Check for Updates" in Settings.
+
+Local video playback itself does not need the internet.
 
 ## Privacy considerations
 
@@ -802,7 +810,7 @@ For exact permissions, network endpoints and data-handling behaviour, refer to t
 
 ### GET THE LATEST RINOX PLAYER BUILD
 
-[![Download](https://img.shields.io/badge/OPEN_OFFICIAL_RELEASES-DOWNLOAD-16A34A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/rifadhasan3429/Rinox-Player/releases)
+[![Download](https://img.shields.io/badge/OPEN_OFFICIAL_RELEASES-DOWNLOAD-16A34A?style=for-the-badge&logo=github&logoColor=white)](https://github.com/windows1984xp/Rinox-Player-xp2/releases)
 
 **Download only from the official repository release page.**
 
@@ -819,9 +827,9 @@ For exact permissions, network endpoints and data-handling behaviour, refer to t
 
 ## Official project links
 
-- [Rinox Player — Official Releases](https://github.com/rifadhasan3429/Rinox-Player/releases)
-- [Rinox Player — Source Repository](https://github.com/rifadhasan3429/Rinox-Player)
-- [Rinox Player — Issues](https://github.com/rifadhasan3429/Rinox-Player/issues)
+- [Rinox Player — Official Releases](https://github.com/windows1984xp/Rinox-Player-xp2/releases)
+- [Rinox Player — Source Repository](https://github.com/windows1984xp/Rinox-Player-xp2)
+- [Rinox Player — Issues](https://github.com/windows1984xp/Rinox-Player-xp2/issues)
 
 ---
 
@@ -875,7 +883,7 @@ flowchart TD
 
 Clear technical reports make it easier to investigate real problems.
 
-[**→ Report an issue on GitHub**](https://github.com/rifadhasan3429/Rinox-Player/issues)
+[**→ Report an issue on GitHub**](https://github.com/windows1984xp/Rinox-Player-xp2/issues)
 
 ---
 
@@ -918,7 +926,7 @@ Rinox does not claim to outperform every established media player in every categ
 
 Rinox Player is maintained in this repository:
 
-**[github.com/rifadhasan3429/Rinox-Player](https://github.com/rifadhasan3429/Rinox-Player)**
+**[github.com/windows1984xp/Rinox-Player-xp2](https://github.com/windows1984xp/Rinox-Player-xp2)**
 
 You can explore the source, review changes, report reproducible issues and follow future releases through GitHub.
 
@@ -954,11 +962,11 @@ The license badge and this statement should match the actual LICENSE file distri
 
 Crafted by **Rifad Hasan**
 
-[**DOWNLOAD**](https://github.com/rifadhasan3429/Rinox-Player/releases)
+[**DOWNLOAD**](https://github.com/windows1984xp/Rinox-Player-xp2/releases)
 &nbsp; · &nbsp;
-[**SOURCE CODE**](https://github.com/rifadhasan3429/Rinox-Player)
+[**SOURCE CODE**](https://github.com/windows1984xp/Rinox-Player-xp2)
 &nbsp; · &nbsp;
-[**REPORT ISSUE**](https://github.com/rifadhasan3429/Rinox-Player/issues)
+[**REPORT ISSUE**](https://github.com/windows1984xp/Rinox-Player-xp2/issues)
 
 <sub>© Rinox Player · Built for Android</sub>
 
