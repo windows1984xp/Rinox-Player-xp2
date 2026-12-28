@@ -1404,7 +1404,7 @@ fun VideoPlayerScreen(
                                     active = isMuted,
                                     onClick = {
                                         isMuted = !isMuted
-                                        engine.applySmoothVolume(if (isMuted) 0 else smoothVolume.roundToInt())
+                                        engine.applySmoothVolume(if (isMuted) 0 else smoothVolumeState.floatValue.roundToInt())
                                         quickRowExpanded = false
                                     }
                                 )
