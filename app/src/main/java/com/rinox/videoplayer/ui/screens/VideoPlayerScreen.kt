@@ -60,6 +60,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1219,27 +1220,23 @@ fun VideoPlayerScreen(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(modifier = Modifier.fillMaxSize().background(Color(0x3D000000))) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .liquidGlassSurface(shape = CircleShape)
-                                .clickable { exitPlayerCleanly() },
-                            contentAlignment = Alignment.Center
+                        IconButton(
+                            onClick = { exitPlayerCleanly() },
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
                         Text(
@@ -1250,66 +1247,52 @@ fun VideoPlayerScreen(
                             maxLines = 2,
                             lineHeight = 17.sp,
                             overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(shadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 8f)),
-                            modifier = Modifier.weight(1f).padding(horizontal = 2.dp)
+                            modifier = Modifier.weight(1f).padding(horizontal = 4.dp)
                         )
 
-                        Row(
+                        IconButton(onClick = { activeRightSheet = PlayerRightSheet.AUDIO }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.MusicNote, contentDescription = "Audio", tint = Color.White, modifier = Modifier.size(21.dp))
+                        }
+                        IconButton(onClick = { activeRightSheet = PlayerRightSheet.SUBTITLES }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(21.dp))
+                        }
+                        Text(
+                            text = decoderMode,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .liquidGlassSurface(shape = CircleShape)
-                                .padding(horizontal = 4.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable {
+                                    decoderMode = when (decoderMode) {
+                                        "HW" -> "HW+"
+                                        "HW+" -> "SW"
+                                        else -> "HW"
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                        IconButton(
+                            onClick = {
+                                activeRightSheet = if (activeRightSheet == PlayerRightSheet.MAIN_MENU) {
+                                    PlayerRightSheet.NONE
+                                } else {
+                                    PlayerRightSheet.MAIN_MENU
+                                }
+                            },
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            IconButton(onClick = { activeRightSheet = PlayerRightSheet.AUDIO }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.MusicNote, contentDescription = "Audio", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
-                            IconButton(onClick = { activeRightSheet = PlayerRightSheet.SUBTITLES }, modifier = Modifier.size(34.dp)) {
-                                Icon(Icons.Rounded.Subtitles, contentDescription = "Subtitles", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
-                            Text(
-                                text = decoderMode,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        decoderMode = when (decoderMode) {
-                                            "HW" -> "HW+"
-                                            "HW+" -> "SW"
-                                            else -> "HW"
-                                        }
-                                    }
-                                    .padding(horizontal = 7.dp, vertical = 5.dp)
-                            )
-                            IconButton(
-                                onClick = {
-                                    activeRightSheet = if (activeRightSheet == PlayerRightSheet.MAIN_MENU) {
-                                        PlayerRightSheet.NONE
-                                    } else {
-                                        PlayerRightSheet.MAIN_MENU
-                                    }
-                                },
-                                modifier = Modifier.size(34.dp)
-                            ) {
-                                Icon(Icons.Rounded.MoreVert, contentDescription = "More Options", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
+                            Icon(Icons.Rounded.MoreVert, contentDescription = "More Options", tint = Color.White, modifier = Modifier.size(21.dp))
                         }
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
-
-                  if (!quickRowExpanded) {
+                                        if (!quickRowExpanded) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(start = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            MxRoundCircleButton(
-                                icon = Icons.Rounded.DarkMode,
-                                active = playerDarkMode,
-                                onClick = { playerDarkMode = !playerDarkMode }
-                            )
                             MxRoundCircleButton(
                                 icon = Icons.Rounded.Tune,
                                 active = selectedEqPreset >= 0,
@@ -1334,12 +1317,21 @@ fun VideoPlayerScreen(
                                 }
                             )
                             MxRoundCircleButton(
+                                icon = Icons.Rounded.ScreenRotation,
+                                onClick = {
+                                    activity?.requestedOrientation =
+                                        if (activity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+                                            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                        else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                }
+                            )
+                            MxRoundCircleButton(
                                 icon = Icons.Rounded.ChevronRight,
                                 onClick = { quickRowExpanded = true }
                             )
                         }
                     } else {
-                                                                        LazyRow(
+                                                   LazyRow(
                             modifier = Modifier.fillMaxWidth().padding(start = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
@@ -1364,53 +1356,9 @@ fun VideoPlayerScreen(
                                     icon = Icons.Rounded.NightlightRound,
                                     label = "Night Mode",
                                     active = nightModeEnabled,
-                                    onClick = { nightModeEnabled = !nightModeEnabled }
-                                )
-                            }
-                            item {
-                                MxLabeledCircleItem(
-                                    icon = Icons.Rounded.Tune,
-                                    label = "Equalizer",
-                                    active = selectedEqPreset >= 0,
-                                    onClick = { activeRightSheet = PlayerRightSheet.EQUALIZER }
-                                )
-                            }
-                            item {
-                                MxLabeledCircleItem(
-                                    textOverride = "${playbackSpeed.toString().removeSuffix(".0")}X",
-                                    label = "Speed",
-                                    active = playbackSpeed != 1.0f,
-                                    onClick = { activeRightSheet = PlayerRightSheet.SPEED }
-                                )
-                            }
-                            item {
-                                MxLabeledCircleItem(
-                                    icon = Icons.Rounded.CropFree,
-                                    label = "Screenshot",
-                                    showBadgeDot = true,
-                                    onClick = { captureScreenshot() }
-                                )
-                            }
-                            item {
-                                MxLabeledCircleItem(
-                                    icon = Icons.Rounded.Headphones,
-                                    label = "Background\nPlay",
-                                    active = backgroundPlayEnabled,
                                     onClick = {
-                                        backgroundPlayEnabled = !backgroundPlayEnabled
-                                        Toast.makeText(context, if (backgroundPlayEnabled) "Background Play ON" else "Background Play OFF", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-                            }
-                                                        item {
-                                MxLabeledCircleItem(
-                                    icon = Icons.Rounded.ScreenRotation,
-                                    label = "Screen\nRotation",
-                                    onClick = {
-                                        activity?.requestedOrientation =
-                                            if (activity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
-                                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                                            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        nightModeEnabled = !nightModeEnabled
+                                        quickRowExpanded = false
                                     }
                                 )
                             }
@@ -1419,7 +1367,10 @@ fun VideoPlayerScreen(
                                     icon = Icons.Rounded.TextFields,
                                     label = "Sub ${dynamicSubSizeSp.roundToInt()}sp",
                                     active = true,
-                                    onClick = { activeRightSheet = PlayerRightSheet.SUB_STYLE }
+                                    onClick = {
+                                        quickRowExpanded = false
+                                        activeRightSheet = PlayerRightSheet.SUB_STYLE
+                                    }
                                 )
                             }
                             item {
@@ -1427,7 +1378,10 @@ fun VideoPlayerScreen(
                                     icon = Icons.Rounded.Shuffle,
                                     label = "Shuffle",
                                     active = shuffleEnabled,
-                                    onClick = { shuffleEnabled = !shuffleEnabled }
+                                    onClick = {
+                                        shuffleEnabled = !shuffleEnabled
+                                        quickRowExpanded = false
+                                    }
                                 )
                             }
                             item {
@@ -1439,17 +1393,19 @@ fun VideoPlayerScreen(
                                         loopMode = (loopMode + 1) % 3
                                         val msg = when (loopMode) { 1 -> "Loop One"; 2 -> "Loop All"; else -> "Loop Off" }
                                         Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        quickRowExpanded = false
                                     }
                                 )
                             }
-                            item {
+                                                        item {
                                 MxLabeledCircleItem(
                                     icon = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                                     label = "Mute",
                                     active = isMuted,
                                     onClick = {
                                         isMuted = !isMuted
-                                        engine.applySmoothVolume(if (isMuted) 0 else smoothVolumeState.floatValue.roundToInt())
+                                        engine.applySmoothVolume(if (isMuted) 0 else smoothVolume.roundToInt())
+                                        quickRowExpanded = false
                                     }
                                 )
                             }
@@ -1458,7 +1414,10 @@ fun VideoPlayerScreen(
                                     icon = Icons.Rounded.Timer,
                                     label = if (sleepRemainingSec > 0) "${(sleepRemainingSec + 59) / 60}m" else "Sleep Timer",
                                     active = sleepRemainingSec > 0,
-                                    onClick = { activeRightSheet = PlayerRightSheet.SLEEP }
+                                    onClick = {
+                                        quickRowExpanded = false
+                                        activeRightSheet = PlayerRightSheet.SLEEP
+                                    }
                                 )
                             }
                             item {
@@ -1487,25 +1446,84 @@ fun VideoPlayerScreen(
                                                 Toast.makeText(context, "A-B Repeat Cleared", Toast.LENGTH_SHORT).show()
                                             }
                                         }
+                                        quickRowExpanded = false
+                                    }
+                                )
+                            }
+                            item {
+                                MxLabeledCircleItem(
+                                    icon = Icons.Rounded.Tune,
+                                    label = "Equalizer",
+                                    active = selectedEqPreset >= 0,
+                                    onClick = {
+                                        quickRowExpanded = false
+                                        activeRightSheet = PlayerRightSheet.EQUALIZER
+                                    }
+                                )
+                            }
+                            item {
+                                MxLabeledCircleItem(
+                                    textOverride = "${playbackSpeed.toString().removeSuffix(".0")}X",
+                                    label = "Speed",
+                                    active = playbackSpeed != 1.0f,
+                                    onClick = {
+                                        quickRowExpanded = false
+                                        activeRightSheet = PlayerRightSheet.SPEED
+                                    }
+                                )
+                            }
+                            item {
+                                MxLabeledCircleItem(
+                                    icon = Icons.Rounded.CropFree,
+                                    label = "Screenshot",
+                                    showBadgeDot = true,
+                                    onClick = {
+                                        quickRowExpanded = false
+                                        captureScreenshot()
+                                    }
+                                )
+                            }
+                            item {
+                                MxLabeledCircleItem(
+                                    icon = Icons.Rounded.Headphones,
+                                    label = "Background\nPlay",
+                                    active = backgroundPlayEnabled,
+                                    onClick = {
+                                        backgroundPlayEnabled = !backgroundPlayEnabled
+                                        Toast.makeText(context, if (backgroundPlayEnabled) "Background Play ON" else "Background Play OFF", Toast.LENGTH_SHORT).show()
+                                        quickRowExpanded = false
+                                    }
+                                )
+                            }
+                            item {
+                                MxLabeledCircleItem(
+                                    icon = Icons.Rounded.ScreenRotation,
+                                    label = "Screen\nRotation",
+                                    onClick = {
+                                        activity?.requestedOrientation =
+                                            if (activity?.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+                                                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                                            else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                        quickRowExpanded = false
                                     }
                                 )
                             }
                         }
                     }
-                        }
+                }
                                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     if (showResumeBanner && resumeBannerPosMs > 5000L) {
                         Row(
                             modifier = Modifier
                                 .align(Alignment.Start)
-                                .padding(start = 4.dp, bottom = 2.dp)
-                                .liquidGlassSurface(shape = RoundedCornerShape(12.dp), darkGlass = true)
+                                .padding(start = 6.dp, bottom = 10.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xCC1C212B))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1525,7 +1543,7 @@ fun VideoPlayerScreen(
                             )
                             Text(
                                 text = "START OVER",
-                                color = RinoxCyan,
+                                color = RinoxBlue,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.clickable {
@@ -1548,110 +1566,96 @@ fun VideoPlayerScreen(
                         },
                         onToggleRemaining = { showRemainingTime = !showRemainingTime }
                     )
-
-                                        Row(
+                                        Spacer(modifier = Modifier.height(4.dp))
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .liquidGlassSurface(shape = CircleShape)
-                                .clickable { isLocked = true; lockIconVisible = true; controlsVisible = false },
-                            contentAlignment = Alignment.Center
+                        IconButton(
+                            onClick = { isLocked = true; lockIconVisible = true; controlsVisible = false; quickRowExpanded = false },
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Icon(Icons.Rounded.LockOpen, contentDescription = "Lock", tint = Color.White, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Rounded.LockOpen, contentDescription = "Lock", tint = Color.White, modifier = Modifier.size(21.dp))
                         }
 
                         Row(
-                            modifier = Modifier
-                                .liquidGlassSurface(shape = CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(
                                 onClick = { if (currentIndex > 0) currentIndex -= 1 },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Prev", tint = Color.White, modifier = Modifier.size(26.dp))
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Prev", tint = Color.White, modifier = Modifier.size(28.dp))
                             }
                             IconButton(
                                 onClick = { activePlayer?.let { if (it.isPlaying) it.pause() else it.play() } },
-                                modifier = Modifier.size(44.dp)
+                                modifier = Modifier.size(46.dp)
                             ) {
                                 Icon(
                                     if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                     contentDescription = "PlayPause",
                                     tint = Color.White,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(34.dp)
                                 )
                             }
                             IconButton(
                                 onClick = { if (currentIndex + 1 < playlist.size) currentIndex += 1 },
                                 modifier = Modifier.size(40.dp)
                             ) {
-                                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(26.dp))
+                                Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = Color.White, modifier = Modifier.size(28.dp))
                             }
                         }
 
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        IconButton(
+                            onClick = {
+                                zoomScaleState.floatValue = 1f
+                                panXState.floatValue = 0f
+                                panYState.floatValue = 0f
+                                aspectIndex = (aspectIndex + 1) % aspectModes.size
+                                Toast.makeText(context, aspectModes[aspectIndex].second, Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.size(38.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .liquidGlassSurface(shape = CircleShape)
-                                    .clickable {
-                                        zoomScaleState.floatValue = 1f
-                                        panXState.floatValue = 0f
-                                        panYState.floatValue = 0f
-                                        aspectIndex = (aspectIndex + 1) % aspectModes.size
-                                        Toast.makeText(context, aspectModes[aspectIndex].second, Toast.LENGTH_SHORT).show()
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White, modifier = Modifier.size(19.dp))
-                            }
+                            Icon(Icons.Rounded.AspectRatio, contentDescription = "Aspect Ratio", tint = Color.White, modifier = Modifier.size(21.dp))
+                        }
 
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .liquidGlassSurface(shape = CircleShape)
-                                        .clickable {
-                                            try {
-                                                val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
-                                                activity?.enterPictureInPictureMode(params)
-                                            } catch (error: Exception) { android.util.Log.w("Rinox", "Ignored error", error) }
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White, modifier = Modifier.size(19.dp))
-                                }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            IconButton(
+                                onClick = {
+                                    try {
+                                        val params = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build()
+                                        activity?.enterPictureInPictureMode(params)
+                                    } catch (_: Exception) {}
+                                },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "PiP", tint = Color.White, modifier = Modifier.size(21.dp))
                             }
                         }
                     }
                 }
             }
         }
-
                         AnimatedVisibility(
             visible = activeRightSheet != PlayerRightSheet.NONE && !isInPipMode,
             enter = slideInHorizontally { it } + fadeIn(),
             exit = slideOutHorizontally { it } + fadeOut(),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
+            val drawerGradient = Brush.horizontalGradient(
+                colors = listOf(
+                    Color(0xD9090D14),
+                    Color(0xF20D121B)
+                )
+            )
             Column(
                 modifier = Modifier
                     .width(295.dp)
                     .fillMaxHeight()
-                    .liquidGlassSurface(
-                        shape = RoundedCornerShape(topStart = 20.dp, bottomStart = 20.dp),
-                        darkGlass = true
-                    )
+                    .background(drawerGradient)
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp))
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .verticalScroll(rememberScrollState()),
